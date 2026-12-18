@@ -164,19 +164,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PLAY_MANIFEST="android/app/build/intermediates/merged_manifest/playRelease/processPlayReleaseManifest/AndroidManifest.xml"
-          if [ ! -f "${PLAY_MANIFEST}" ]; then
-            echo "::error::Missing Play Release merged manifest at ${PLAY_MANIFEST}"
+          mapfile -t PLAY_MANIFESTS < <(
+            find android/app/build/intermediates -type f \
+              -name AndroidManifest.xml -ipath '*playrelease*' -print | sort
+          )
+
+          if [ "${#PLAY_MANIFESTS[@]}" -eq 0 ]; then
+            echo "::error::No Play Release manifest found."
+            find android/app/build/intermediates -type f \
+              -name AndroidManifest.xml -print || true
             exit 1
           fi
-          if grep -q "com.google.android.gms.permission.AD_ID" "${PLAY_MANIFEST}"; then
-            echo "::error::AD_ID permission leaked into Play merged manifest!"
-            exit 1
-          fi
-          if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "${PLAY_MANIFEST}"; then
-            echo "::error::REQUEST_INSTALL_PACKAGES leaked into Play merged manifest!"
-            exit 1
-          fi
+
+          for PLAY_MANIFEST in "${PLAY_MANIFESTS[@]}"; do
+            echo "Checking Play manifest: ${PLAY_MANIFEST}"
+
+            if grep -q "com.google.android.gms.permission.AD_ID" "${PLAY_MANIFEST}"; then
+              echo "::error::AD_ID permission leaked into Play manifest!"
+              exit 1
+            fi
+
+            if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "${PLAY_MANIFEST}"; then
+              echo "::error::REQUEST_INSTALL_PACKAGES leaked into Play manifest!"
+              exit 1
+            fi
+          done
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           "${SDK_DIR}/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/direct/release/app-direct-release.apk
           jarsigner -verify -verbose:summary android/app/build/outputs/bundle/playRelease/app-play-release.aab
