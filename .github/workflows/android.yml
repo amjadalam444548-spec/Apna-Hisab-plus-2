@@ -1,0 +1,203 @@
+name: Android APK & AAB Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Apna Hisab Plus Android (Play AAB & Direct APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses and install SDK 36 components
+        shell: bash
+        run: |
+          set -euo pipefail
+          { yes || true; } | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+
+      - name: Install npm dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Type-check and build web application
+        shell: bash
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ secrets.VITE_GOOGLE_CLIENT_ID }}
+          VITE_UPDATE_MANIFEST_PUBLIC_KEY: ${{ secrets.VITE_UPDATE_MANIFEST_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          npm run lint
+          npm run build
+
+      - name: Synchronize Capacitor Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx cap sync android
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Verify Gradle configuration and wrapper
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --version --no-daemon --stacktrace
+
+      - name: Run Android unit tests for Play and Direct flavors
+        working-directory: android
+        run: ./gradlew testPlayDebugUnitTest testDirectDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Debug APKs (Play & Direct flavors)
+        working-directory: android
+        run: ./gradlew assemblePlayDebug assembleDirectDebug --no-daemon --stacktrace
+
+      - name: Upload Play Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apna-hisab-play-debug-apk
+          path: android/app/build/outputs/apk/play/debug/app-play-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Direct Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apna-hisab-direct-debug-apk
+          path: android/app/build/outputs/apk/direct/debug/app-direct-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Validate release signing secrets
+        id: signing_check
+        shell: bash
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          set +x
+          if [ "${HAS_KEYSTORE}" = "true" ] && [ "${HAS_STORE_PASS}" = "true" ] && [ "${HAS_KEY_ALIAS}" = "true" ] && [ "${HAS_KEY_PASS}" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets detected. Signed Play Release AAB and Direct Release APK will be built."
+          elif [ "${HAS_KEYSTORE}" = "false" ] && [ "${HAS_STORE_PASS}" = "false" ] && [ "${HAS_KEY_ALIAS}" = "false" ] && [ "${HAS_KEY_PASS}" = "false" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are not configured yet. Skipping signed Release AAB and APK builds."
+          else
+            echo "::error::Incomplete release signing secrets configured. You must set all 4 secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          fi
+
+      - name: Decode and validate Android release keystore securely
+        if: steps.signing_check.outputs.ready == 'true'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          set +x
+          KEYSTORE_TMP="${{ runner.temp }}/apna-hisab-release.jks"
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_TMP}"
+          if [ ! -s "${KEYSTORE_TMP}" ]; then
+            echo "::error::Decoded keystore file is empty. Verify ANDROID_KEYSTORE_BASE64 secret encoding."
+            exit 1
+          fi
+          chmod 600 "${KEYSTORE_TMP}"
+          keytool -list \
+            -keystore "${KEYSTORE_TMP}" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -alias "${ANDROID_KEY_ALIAS}" >/dev/null
+
+      - name: Build Signed Play Release AAB and Direct Release APK
+        if: steps.signing_check.outputs.ready == 'true'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/apna-hisab-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew bundlePlayRelease assembleDirectRelease --no-daemon --stacktrace
+
+      - name: Verify Play merged manifest compliance and release signatures
+        if: steps.signing_check.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLAY_MANIFEST="android/app/build/intermediates/merged_manifest/playRelease/processPlayReleaseManifest/AndroidManifest.xml"
+          if [ ! -f "${PLAY_MANIFEST}" ]; then
+            echo "::error::Missing Play Release merged manifest at ${PLAY_MANIFEST}"
+            exit 1
+          fi
+          if grep -q "com.google.android.gms.permission.AD_ID" "${PLAY_MANIFEST}"; then
+            echo "::error::AD_ID permission leaked into Play merged manifest!"
+            exit 1
+          fi
+          if grep -q "android.permission.REQUEST_INSTALL_PACKAGES" "${PLAY_MANIFEST}"; then
+            echo "::error::REQUEST_INSTALL_PACKAGES leaked into Play merged manifest!"
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          "${SDK_DIR}/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/direct/release/app-direct-release.apk
+          jarsigner -verify -verbose:summary android/app/build/outputs/bundle/playRelease/app-play-release.aab
+
+      - name: Clean up decoded keystore
+        if: always()
+        shell: bash
+        run: rm -f "${{ runner.temp }}/apna-hisab-release.jks"
+
+      - name: Upload Signed Play Release AAB artifact
+        if: steps.signing_check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apna-hisab-play-release-aab
+          path: android/app/build/outputs/bundle/playRelease/app-play-release.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Signed Direct Release APK artifact
+        if: steps.signing_check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: apna-hisab-direct-release-apk
+          path: android/app/build/outputs/apk/direct/release/app-direct-release.apk
+          if-no-files-found: error
+          retention-days: 30

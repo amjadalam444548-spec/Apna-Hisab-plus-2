@@ -1,0 +1,82 @@
+name: Web & Security Verification
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-web-and-hygiene:
+    name: TypeScript, Build, Secret Hygiene & Dependency Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check for accidental committed secrets or build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          FORBIDDEN=$(find . -maxdepth 4 \( \
+            -name ".env" -o \
+            -name ".env.local" -o \
+            -name ".env.production" -o \
+            -name "*.jks" -o \
+            -name "*.keystore" -o \
+            -name "keystore.properties" -o \
+            -name "*.p12" -o \
+            -name "*.pfx" -o \
+            -name "*.pem" -o \
+            -name "*.key" -o \
+            -name "*.apk" -o \
+            -name "*.aab" -o \
+            -name "*.zip" \
+          \) -not -path "./.git/*" -not -path "./node_modules/*")
+          if [ -n "${FORBIDDEN}" ]; then
+            echo "::error::Sensitive or binary artifact files must not be committed:"
+            echo "${FORBIDDEN}"
+            exit 1
+          fi
+          echo "Repository hygiene check passed (zero keystores, .env files, or release binaries committed)."
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies cleanly
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: TypeScript type-check and production Vite build
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run lint
+          npm run build
+
+      - name: Check production runtime dependencies for high/critical advisories
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm audit --omit=dev --audit-level=high
+
+      - name: Advisory summary for full dependency tree (informational)
+        shell: bash
+        continue-on-error: true
+        run: npm audit --audit-level=moderate

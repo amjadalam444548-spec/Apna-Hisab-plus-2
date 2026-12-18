@@ -1,0 +1,36 @@
+# Gradle & Build Outputs
+.gradle/
+build/
+app/build/
+capacitor-android/build/
+capacitor-cordova-android-plugins/build/
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local / IDE Configuration
+local.properties
+*.iml
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/gradle.xml
+.idea/assetWizardSettings.xml
+.idea/dictionaries
+.idea/libraries
+.idea/caches
+.idea/modules.xml
+.idea/navEditor.xml
+
+# Keystores & Secrets (never commit signing keys)
+*.jks
+*.keystore
+keystore.properties
+
+# Logs & Native C++ caches
+*.log
+*.hprof
+.cxx/
+.externalNativeBuild/

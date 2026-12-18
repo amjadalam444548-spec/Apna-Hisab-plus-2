@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Apna Hisab Plus</string>
+    <string name="title_activity_main">Apna Hisab Plus</string>
+    <string name="package_name">com.apnahisabplus.app</string>
+    <string name="custom_url_scheme">com.apnahisabplus.app</string>
+</resources>

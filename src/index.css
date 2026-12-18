@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", "Noto Naskh Arabic", system-ui, sans-serif;
+    --font-sans: "DM Sans", "Noto Naskh Arabic", system-ui, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #FFF8F0;
+    color: #18181B;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes apnaSplashEntrance {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes apnaSplashProgress {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes apnaScreenFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.apna-splash-entrance {
+  animation: apnaSplashEntrance 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.apna-splash-progress {
+  animation: apnaSplashProgress 4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.apna-screen-fade {
+  animation: apnaScreenFadeIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apna-splash-entrance,
+  .apna-splash-progress,
+  .apna-screen-fade {
+    animation: none !important;
+  }
+}
+

@@ -1,0 +1,6 @@
+{
+  "name": "APNA – Apna Paisa, Apni Bachat",
+  "description": "Offline personal savings planner and goal tracker in English and Urdu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
