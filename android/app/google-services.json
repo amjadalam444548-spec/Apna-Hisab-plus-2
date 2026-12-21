@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "845300060260",
+    "project_id": "apna-hisab-plus-77de2",
+    "storage_bucket": "apna-hisab-plus-77de2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:845300060260:android:d55424f243d78401620f71",
+        "android_client_info": {
+          "package_name": "com.apnahisabplus.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "845300060260-o4il0qslvec8qevbsicpspuj6mqqn1am.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBTT30Dy3dJzCC41bWOCc8aXLkhHBLKV_8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "845300060260-o4il0qslvec8qevbsicpspuj6mqqn1am.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
